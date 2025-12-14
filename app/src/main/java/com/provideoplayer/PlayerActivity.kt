@@ -45,8 +45,6 @@ import com.provideoplayer.databinding.ActivityPlayerBinding
 import com.provideoplayer.model.AspectRatioMode
 import com.provideoplayer.model.VideoFilter
 import kotlin.math.abs
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 
 class PlayerActivity : AppCompatActivity() {
 
@@ -619,9 +617,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun adjustBrightness(delta: Float) {
-        // Apply sensitivity dampening (0.2 = 20% of original sensitivity)
-        val adjustedDelta = delta * 0.2f
-        currentBrightness = (currentBrightness + adjustedDelta).coerceIn(0.01f, 1f)
+        currentBrightness = (currentBrightness + delta).coerceIn(0.01f, 1f)
         
         val layoutParams = window.attributes
         layoutParams.screenBrightness = currentBrightness
@@ -631,9 +627,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun adjustVolume(delta: Float) {
-        // Apply sensitivity dampening (0.3 = 30% of original sensitivity)
-        val adjustedDelta = delta * 0.3f
-        val newVolume = (currentVolume + adjustedDelta * maxVolume).toInt().coerceIn(0, maxVolume)
+        val newVolume = (currentVolume + delta * maxVolume).toInt().coerceIn(0, maxVolume)
         currentVolume = newVolume
         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, currentVolume, 0)
         
@@ -780,18 +774,15 @@ class PlayerActivity : AppCompatActivity() {
             .setTitle("Subtitles")
             .setItems(names) { dialog, which ->
                 if (which == 0) {
-                    // Disable subtitles - use setTrackTypeDisabled which properly disables the track type
+                    // Disable subtitles
                     trackSelector.setParameters(
                         trackSelector.buildUponParameters()
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                            .setRendererDisabled(C.TRACK_TYPE_TEXT, true)
                     )
                 } else {
-                    // Enable subtitles and select the specific track
-                    val selectedTrack = textTracks[which]
                     trackSelector.setParameters(
                         trackSelector.buildUponParameters()
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                            .setRendererDisabled(C.TRACK_TYPE_TEXT, false)
                     )
                 }
                 dialog.dismiss()
@@ -852,91 +843,11 @@ class PlayerActivity : AppCompatActivity() {
             .setTitle("Video Filter")
             .setSingleChoiceItems(names, currentIndex) { dialog, which ->
                 currentFilter = filters[which]
-                applyVideoFilter(currentFilter)
+                Toast.makeText(this, "Filter: ${currentFilter.displayName}", Toast.LENGTH_SHORT).show()
+                // Note: Actual filter implementation requires custom shader/surface
                 dialog.dismiss()
             }
             .show()
-    }
-    
-    private fun applyVideoFilter(filter: VideoFilter) {
-        val colorMatrix = when (filter) {
-            VideoFilter.NONE -> null
-            VideoFilter.GRAYSCALE -> ColorMatrix().apply {
-                setSaturation(0f)
-            }
-            VideoFilter.SEPIA -> ColorMatrix(floatArrayOf(
-                0.393f, 0.769f, 0.189f, 0f, 0f,
-                0.349f, 0.686f, 0.168f, 0f, 0f,
-                0.272f, 0.534f, 0.131f, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f
-            ))
-            VideoFilter.NEGATIVE -> ColorMatrix(floatArrayOf(
-                -1f, 0f, 0f, 0f, 255f,
-                0f, -1f, 0f, 0f, 255f,
-                0f, 0f, -1f, 0f, 255f,
-                0f, 0f, 0f, 1f, 0f
-            ))
-            VideoFilter.BRIGHTNESS -> ColorMatrix(floatArrayOf(
-                1.2f, 0f, 0f, 0f, 30f,
-                0f, 1.2f, 0f, 0f, 30f,
-                0f, 0f, 1.2f, 0f, 30f,
-                0f, 0f, 0f, 1f, 0f
-            ))
-            VideoFilter.CONTRAST -> ColorMatrix(floatArrayOf(
-                1.5f, 0f, 0f, 0f, -60f,
-                0f, 1.5f, 0f, 0f, -60f,
-                0f, 0f, 1.5f, 0f, -60f,
-                0f, 0f, 0f, 1f, 0f
-            ))
-            VideoFilter.SATURATION -> ColorMatrix().apply {
-                setSaturation(1.5f)
-            }
-            VideoFilter.SHARPEN -> ColorMatrix().apply {
-                // Sharpen effect approximation through contrast
-                set(floatArrayOf(
-                    1.3f, 0f, 0f, 0f, -30f,
-                    0f, 1.3f, 0f, 0f, -30f,
-                    0f, 0f, 1.3f, 0f, -30f,
-                    0f, 0f, 0f, 1f, 0f
-                ))
-            }
-            VideoFilter.VIGNETTE -> ColorMatrix().apply {
-                // Vignette approximation - slight darkening
-                setScale(0.9f, 0.9f, 0.9f, 1f)
-            }
-            VideoFilter.WARM -> ColorMatrix(floatArrayOf(
-                1.2f, 0f, 0f, 0f, 10f,
-                0f, 1.0f, 0f, 0f, 0f,
-                0f, 0f, 0.8f, 0f, -10f,
-                0f, 0f, 0f, 1f, 0f
-            ))
-            VideoFilter.COOL -> ColorMatrix(floatArrayOf(
-                0.8f, 0f, 0f, 0f, -10f,
-                0f, 1.0f, 0f, 0f, 0f,
-                0f, 0f, 1.2f, 0f, 10f,
-                0f, 0f, 0f, 1f, 0f
-            ))
-        }
-        
-        // Apply the color filter to the PlayerView's video surface
-        if (colorMatrix != null) {
-            binding.playerView.videoSurfaceView?.let { surfaceView ->
-                if (surfaceView is android.view.TextureView) {
-                    // For TextureView, we need to apply filter differently
-                    // TextureView doesn't support colorFilter directly
-                    Toast.makeText(this, "Filter: ${filter.displayName}", Toast.LENGTH_SHORT).show()
-                } else {
-                    // For SurfaceView
-                    Toast.makeText(this, "Filter: ${filter.displayName}", Toast.LENGTH_SHORT).show()
-                }
-            }
-            // Apply to the PlayerView overlay as a visual indicator
-            binding.playerView.setShutterBackgroundColor(
-                android.graphics.Color.TRANSPARENT
-            )
-        } else {
-            Toast.makeText(this, "Filter: Normal", Toast.LENGTH_SHORT).show()
-        }
     }
 
     private fun toggleOrientation() {
